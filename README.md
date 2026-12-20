@@ -15,7 +15,7 @@ net install bumidas, from("https://raw.githubusercontent.com/SSEconomics/bumidas
 which bumidas
 ```
 
-**Upgrading from 0.2.0?** If `ado describe bumidas` lists the old package, run `ado uninstall bumidas` before installing v1. Restart Stata after upgrading and see the [syntax changes](CHANGELOG.md#migration-from-020).
+**Upgrading?** If `ado describe bumidas` lists the old package, run `ado uninstall bumidas` before installing v1. Restart Stata after upgrading and see the [syntax changes](CHANGELOG.md#migration-from-020).
 
 ## Commands
 
@@ -34,32 +34,23 @@ Two months can have the same average oil price and end at very different prices.
 
 ## Quick start
 
-Forecast the December 2019 average oil price using information available at the end of November. This example generates simulated weekday prices and requires no input files. **Save your work first.** The example clears the data in memory.
+With daily oil prices in `oil` and Stata daily dates in `date` (`%td`), create monthly averages and retain the latest daily prices.
 
 ```stata
-clear
-set seed 198411
-set obs 7305
-generate long date = mdy(1,1,2000) + _n - 1
-format date %td
-drop if inlist(dow(date), 0, 6)
-generate double oil = 70 + sum(0.25 * rnormal())
-
 mfcollapse oil, date(date) frequency(monthly)
-bumidas oil_ave if date < tm(2019m12), hf(oil_ld=1/5) ic(bic)
-predict double forecast in L
-list date oil_ave forecast in L, noobs
 ```
 
-`mfcollapse` creates one row per month. Each row contains the monthly average (`oil_ave`), the last daily price (`oil_ld0`), the preceding price (`oil_ld1`) and earlier observations.
-
-With `hf(oil_ld=1/5)`, `bumidas` tries one through five recent daily prices and selects the model with the lowest Bayesian information criterion (BIC). The final line shows the December average alongside its one-month-ahead forecast.
-
-To use exactly five prices, fit an unrestricted regression and a quadratic Almon model on the same sample.
+Use BIC to select how many of the last five daily prices to include when forecasting next month's average.
 
 ```stata
-umidas oil_ave if date < tm(2019m12), hf(oil_ld=5)
-rmidas oil_ave if date < tm(2019m12), hf(oil_ld=5) method(almon) degree(2)
+bumidas oil_ave, hf(oil_ld=1/5) ic(bic)
+```
+
+To include all five prices, estimate separate coefficients with `umidas` or impose quadratic Almon weights with `rmidas`.
+
+```stata
+umidas oil_ave, hf(oil_ld=5)
+rmidas oil_ave, hf(oil_ld=5) method(almon) degree(2)
 ```
 
 ## Documentation and examples
