@@ -30,27 +30,42 @@ All three estimators support direct multistep forecasts, model selection, moving
 
 ## Why MIDAS?
 
-Two months can have the same average oil price and end at very different prices. A forecast based only on monthly averages misses that difference. Bottom-Up MIDAS lets you use the last daily price, or several recent prices, to forecast next month's average.
+Does industrial production growth in March tell us more about second-quarter GDP growth than growth in January? MIDAS lets each monthly observation carry a different weight in the forecast.
 
 ## Quick start
 
-With daily oil prices in `oil` and Stata daily dates in `date` (`%td`), create monthly averages and retain the latest daily prices.
+Forecast next quarter’s real GDP growth using monthly growth in industrial production (`ip`) and nonfarm payroll employment (`emp`). Assume both series share a monthly calendar and all inputs are available at the forecast origin.
+
+**Construct mixed-frequency data.** Start with monthly Stata dates in `date` (`%tm`). Retain six months of each indicator and merge with your quarterly GDP growth series (`gdp`) in `quarterly_gdp.dta`, keyed by `date` (`%tq`).
 
 ```stata
-mfcollapse oil, date(date) frequency(monthly)
+mfcollapse ip emp, date(date) frequency(quarterly) periods(2)
+merge 1:1 date using quarterly_gdp, keep(match) nogen
+tsset date
 ```
 
-Use BIC to select how many of the last five daily prices to include when forecasting next month's average.
+**Bottom-Up MIDAS.** Use BIC to select one to six months of industrial production, zero to six months of employment and up to two quarterly GDP lags.
 
 ```stata
-bumidas oil_ave, hf(oil_ld=1/5) ic(bic)
+bumidas gdp, hf(ip_ld=1/6 emp_ld=0/6) lf(gdp=0/2) ic(bic)
 ```
 
-To include all five prices, estimate separate coefficients with `umidas` or impose quadratic Almon weights with `rmidas`.
+**Unrestricted MIDAS.** Estimate a separate coefficient for each of the six monthly observations per indicator and include one lag of GDP growth.
 
 ```stata
-umidas oil_ave, hf(oil_ld=5)
-rmidas oil_ave, hf(oil_ld=5) method(almon) degree(2)
+umidas gdp, hf(ip_ld=6 emp_ld=6) lf(gdp=1)
+```
+
+**Restricted MIDAS.** Fit the same model with quadratic Almon weights for each indicator.
+
+```stata
+rmidas gdp, hf(ip_ld=6 emp_ld=6) lf(gdp=1) method(almon) degree(2)
+```
+
+**Moving-average terms.** After selecting the lags, use BIC to choose among MA orders 0, 1 and 2.
+
+```stata
+bumidas gdp, hf(ip_ld=1/6 emp_ld=0/6) lf(gdp=0/2) ma(0/2)
 ```
 
 ## Documentation and examples
