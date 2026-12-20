@@ -3,12 +3,14 @@ message: "If you use this software, please cite both the software and the associ
 
 title: "BUMIDAS for Stata"
 type: software
-version: 0.2.0
-date-released: 2026-10-01
+version: 1.0.0
+date-released: "2026-12-20"
 
 authors:
   - family-names: Snudden
     given-names: Stephen
+    affiliation: Wilfrid Laurier University
+    orcid: "https://orcid.org/0000-0002-4033-3235"
 
 repository-code: "https://github.com/SSEconomics/bumidas-stata"
 url: "https://github.com/SSEconomics/bumidas-stata"
@@ -30,7 +32,7 @@ abstract: >-
   Stata commands for mixed-frequency data construction and forecasting.
   The package provides mfcollapse for constructing mixed-frequency data,
   bumidas for Bottom-Up Mixed-Frequency Data Sampling estimation and model
-  selection, umidas for unrestricted MIDAS estimation, and rmidas for
+  selection with optional aggregate moving-average terms, umidas for unrestricted MIDAS estimation, and rmidas for
   restricted MIDAS estimation using Almon, step, Legendre, exponential Almon,
   and beta weighting functions. The package also includes postestimation
   tools, examples, certification tests, simulations, and empirical
@@ -45,7 +47,6 @@ references:
       - family-names: Snudden
         given-names: Stephen
     year: 2025
-    date-published: 2025-04-01
     doi: "10.2139/ssrn.5312038"
     url: "https://ssrn.com/abstract=5312038"
     scope: "Please cite this paper together with the software when using BUMIDAS for Stata."

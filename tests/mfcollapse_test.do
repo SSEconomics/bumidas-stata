@@ -2,7 +2,7 @@
 // mfcollapse_test.do
 // Certification tests for mfcollapse
 // BUMIDAS for Stata
-// Version: 0.2.0
+// Version: 1.0.0
 // -----------------------------------------------------------------------------
 // Author: Stephen Snudden, PhD
 // Wilfrid Laurier University
@@ -20,11 +20,9 @@
 // See help mfcollapse for complete syntax and option documentation.
 // -----------------------------------------------------------------------------
 
-clear all
-capture log close _all
 set more off
 
-discard
+clear
 which mfcollapse
 
 // -----------------------------
@@ -154,4 +152,61 @@ mfcollapse x, date(time) frequency(quarterly) lags(5)
 assert r(maxlag)==5
 confirm variable x_ld5
 
-di _newline as result "All mfcollapse regression tests passed."
+// 5. Rounding and metadata across separately observed schedules.
+clear
+set seed 48601
+set obs 120
+generate t = tm(2005m1)+_n-1
+format t %tm
+generate seq = _n
+generate byte trades = 21 + (mod(seq,10)<7)
+generate byte quotes = 4 + (mod(seq,3)==0)
+tempfile calendar dblock
+save `calendar'
+expand trades
+bysort t: generate long date = dofm(t)+_n-1
+format date %td
+generate double oil = rnormal()
+mfcollapse oil, date(date) frequency(monthly) periods(2)
+local mean = r(hfmean)
+assert r(terms)==round(2*`mean')
+assert r(maxlag)==42
+local attr : char oil_ld0[mfcollapse_count]
+assert "`attr'"=="oil_nhf"
+confirm variable oil_ld42
+assert inlist(oil_nhf,21,22)
+save `dblock'
+use `calendar', clear
+expand quotes
+bysort t: generate long date = dofm(t)+_n-1
+format date %td
+generate double gas = rnormal()
+mfcollapse gas, date(date) frequency(monthly) periods(2)
+assert r(terms)==9
+merge 1:1 date using `dblock', assert(match) nogenerate
+tsset date
+generate double inflation = rnormal()
+bumidas inflation, hf(oil_ld=2p gas_ld=2p)
+matrix N = e(hfterms)
+assert N[1,1]==43 & N[1,2]==9
+// No future counts in a shorter training sample.
+replace oil_nhf = 20 in 1/80
+replace oil_nhf = 30 in 81/120
+bumidas inflation in 1/80, hf(oil_ld=2p)
+matrix N = e(hfterms)
+assert N[1,1]==40
+bumidas inflation in 1/80, hf(oil_ld=2p) hfn(21)
+matrix N = e(hfterms)
+assert N[1,1]==42
+use `daily', clear
+replace z=. in 1
+local oldN=_N
+capture noisily mfcollapse x z, date(time) frequency(monthly)
+assert _rc==459
+assert _N==`oldN'
+capture noisily mfcollapse x, date(time) frequency(monthly) periods(2) lags(1)
+assert _rc==198
+replace time=time[2] in 1
+capture noisily mfcollapse x, date(time) frequency(monthly)
+assert _rc==459
+di as result "All mfcollapse regression tests passed."

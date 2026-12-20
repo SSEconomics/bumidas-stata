@@ -6,12 +6,12 @@ d Includes bumidas for Bottom-Up Mixed-Frequency Data Sampling estimation
 d and model selection, mfcollapse for constructing mixed-frequency data,
 d umidas for unrestricted MIDAS, and rmidas for restricted MIDAS.
 d
-d Version 0.2.0
+d Version 1.0.0
 d Author: Stephen Snudden
 d Wilfrid Laurier University
 d https\://github.com/SSEconomics/bumidas-stata
 d
-d Distribution-Date: 20261001
+d Distribution-Date: 20261220
 d
 f stata/bumidas.ado
 f stata/bumidas_p.ado
@@ -23,6 +23,10 @@ f stata/umidas_p.ado
 f stata/umidas.sthlp
 f stata/rmidas.ado
 f stata/rmidas_p.ado
-f stata/nlrmidas_lse.ado
+f stata/_bumidas_fit.ado
+f stata/_bumidas_engine.ado
+f stata/_bumidas_predict.ado
+f stata/_bumidas_estat.ado
+f stata/bumidas_postestimation.sthlp
 f stata/rmidas.sthlp
 e

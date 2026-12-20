@@ -1,167 +1,69 @@
-// -----------------------------------------------------------------------------
-// bumidas_example.do
-// Examples for bumidas
-// BUMIDAS for Stata
-// Version: 0.2.0
-// -----------------------------------------------------------------------------
-// Author: Stephen Snudden, PhD
-// Wilfrid Laurier University
-// Website: https://stephensnudden.com/
-// Repository: https://github.com/SSEconomics/bumidas-stata
-// -----------------------------------------------------------------------------
-//
-// This file demonstrates the main bumidas workflow using synthetic data.
-// High-frequency lag blocks are already constructed as hfy0, hfy1, ... and
-// hfx0, hfx1, ...
-//
-// In empirical applications, these blocks may be constructed from mfcollapse
-// output and transformed before calling bumidas.
-//
-// See help bumidas for complete syntax and option documentation.
-// -----------------------------------------------------------------------------
+// BUMIDAS for Stata 1.0.0 | Monthly inflation with daily oil and daily gasoline.
+// These are synthetic price changes. The markets have different closing days.
+// For the weekly gasoline variant see examples/mfcollapse_example.do.
+clear
+set seed 198411
+tempfile petrol
+set obs 9131
+generate long date = mdy(1,1,1999)+_n-1
+format date %td
+drop if inlist(dow(date),0,6) | (month(date)==7 & day(date)==4)
+generate double gas = rnormal()
+mfcollapse gas, date(date) frequency(monthly) periods(2)
+save `petrol'
 
-clear all
-set more off
-set seed 26092026
+clear
+set obs 9131
+generate long date = mdy(1,1,1999)+_n-1
+format date %td
+drop if inlist(dow(date),0,6)
+generate double oil = rnormal()
+mfcollapse oil, date(date) frequency(monthly) periods(2)
+merge 1:1 date using `petrol', assert(match) nogenerate
+tsset date
+assert _N==300 & oil_nhf>=gas_nhf & gas_nhf>=19
 
-// 1. Create synthetic monthly data
-set obs 300
-gen time = tm(2000m1) + _n - 1
-format time %tm
-tsset time
+// All simulated variables are observed at the end of their reference month.
+generate double ip = rnormal()
+generate double u = rnormal()
+generate double inflation = u
+replace inflation = 0.4*L.inflation - 0.15*L2.inflation + 0.18*L.ip ///
+    + 0.3*L.oil_ld0 + 0.2*L.gas_ld1 + u + 0.45*L.u if _n>2
 
-forvalues j=0/5 {
-    gen double hfy`j' = rnormal()
-    gen double hfx`j' = rnormal()
-}
-forvalues j=0/3 {
-    gen double hfn`j' = rnormal()
-}
+// Start with two daily oil quotes, four daily gas quotes and no MA terms.
+bumidas inflation, hf(oil_ld=2 gas_ld=4) lf(inflation=2 ip=1) regression
+assert e(ma)==0 & e(N)==298
 
-gen double lf_x = rnormal()
-gen double u = rnormal()
+// The simulation above also supplies a known MA(1) component.
+bumidas inflation, hf(oil_ld=2 gas_ld=4) lf(inflation=2 ip=1) ma(1) regression
+predict double fit
+predict double innovation, residuals
+assert abs(inflation-fit-innovation)<1e-9 if e(sample)
 
-gen double y = .
-replace y = 0 in 1
-forvalues i=2/300 {
-    quietly replace y = ///
-          0.25*y[`i'-1] ///
-        + 0.80*hfy0[`i'-1] ///
-        - 0.35*hfy1[`i'-1] ///
-        + 0.45*hfx0[`i'-1] ///
-        + 0.25*lf_x[`i'-1] ///
-        + 0.60*u[`i'] in `i'
-}
-
-// 2. Basic BUMIDAS-BIC
-// Required HF: minimum order 1.
-// Optional HF: may be excluded at order 0.
-bumidas y, ///
-    hftarget(hfy) ///
-    hfpredictors(hfx) ///
-    hfmax(6) ///
-    search(full) ic(bic) ///
-    horizon(1) noconstant
-
+// Select blocks at MA(0), then compare three orders at the winning structure.
+bumidas inflation, hf(oil_ld=0/5 gas_ld=0/4) lf(inflation=0/2 ip=0/1) ma(0/2)
 matrix list e(orders)
+display "Selected aggregate MA order = " e(ma)
 
-// 3. Print the final selected regression
-bumidas y, ///
-    hftarget(hfy) ///
-    hfpredictors(hfx) ///
-    hfmax(6) ///
-    search(full) ic(bic) ///
-    horizon(1) noconstant ///
-    regression
-
-// 4. Require the latest observation from multiple HF blocks
-bumidas y, ///
-    hftarget(hfy hfx) ///
-    hfpredictors(hfn) ///
-    hfmax(4) ///
-    search(full) ic(bic) ///
-    horizon(1) noconstant
-
-// 5. Make all HF blocks optional
-bumidas y, ///
-    hfpredictors(hfy hfx hfn) ///
-    hfmax(4) ///
-    search(full) ic(bic) ///
-    horizon(1) noconstant
-
-// 6. Recursive forward search with trace
-bumidas y, ///
-    hftarget(hfy) ///
-    hfpredictors(hfx hfn) ///
-    hfmax(6) ///
-    search(recursive) ic(bic) ///
-    horizon(1) noconstant ///
-    trace
-
+// Search individual counts through two nominal months, subject to fixed minima.
+bumidas inflation, hf(oil_ld=2/2p gas_ld=4/2p) lf(inflation=2 ip=1) search(recursive)
 matrix list e(path)
 
-// 7. Add LF target and LF predictor blocks
-bumidas y, ///
-    hftarget(hfy) ///
-    hfpredictors(hfx hfn) ///
-    hfmax(6) ///
-    lfymax(3) ///
-    lfpredictors(lf_x) lfxmax(3) ///
-    search(recursive) ic(bic) ///
-    horizon(1) noconstant ///
-    regression
+// Forecast the last month with information through the preceding month.
+local origin = _N-1
+bumidas inflation in 1/`origin', hf(oil_ld=2 gas_ld=4) lf(inflation=2 ip=1) ma(0/1)
+predict double forecast in L
+assert !missing(forecast) in L
+list date inflation forecast in L, noobs
 
-// 8. Alternative information criterion
-bumidas y, ///
-    hftarget(hfy) ///
-    hfpredictors(hfx hfn) ///
-    hfmax(6) ///
-    search(recursive) ic(aic) ///
-    horizon(1) noconstant
-
-// 9. Three-period-ahead direct regression
-bumidas y, ///
-    hftarget(hfy) ///
-    hfpredictors(hfx hfn) ///
-    hfmax(6) ///
-    lfymax(2) ///
-    lfpredictors(lf_x) lfxmax(2) ///
-    search(recursive) ic(aic) ///
-    horizon(3) noconstant ///
-    regression
-
-// 10. Fixed-order BUMIDAS
-// hforders(): required HF blocks first, then optional HF blocks.
-// hfy=2, hfx=1, hfn=0.
-bumidas y, ///
-    hftarget(hfy) ///
-    hfpredictors(hfx hfn) ///
-    hforders(2 1 0) ///
-    search(none) ///
-    horizon(1) noconstant ///
-    regression
-
-matrix list e(orders)
-
-// 11. Fixed controls
-// controls() are included exactly as supplied and are not horizon shifted.
-bumidas y, ///
-    hftarget(hfy) ///
-    hfpredictors(hfx) ///
-    hfmax(6) ///
-    controls(L.lf_x) ///
-    search(full) ic(bic) ///
-    horizon(1)
-
-// 12. Prediction
-capture drop yhat uhat
-predict double yhat
-predict double uhat, residuals
-
-list time y yhat uhat in -5/l, noobs
-
-// 13. Replay
-bumidas
-bumidas, regression
-
-di _newline as result "bumidas examples completed."
+// Alternative publication schedule. CPI and IP arrive one month late.
+// At the end of December 2020, November is the last released target.
+// Daily prices through December remain available for the March forecast.
+generate double infl_known = L.inflation
+generate double ip_known = L.ip
+local T = tm(2020m12)
+bumidas inflation if date<=`T'-1, hf(oil_ld=2 gas_ld=4) ///
+    lf(infl_known=2 ip_known=1) horizon(3) vce(hac nwest 3)
+predict double f3 if date==`T'+3
+assert !missing(f3) if date==`T'+3
+list date inflation f3 if date==`T'+3, noobs

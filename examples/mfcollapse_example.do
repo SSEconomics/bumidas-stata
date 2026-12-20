@@ -2,7 +2,7 @@
 // mfcollapse_example.do
 // Examples for mfcollapse
 // BUMIDAS for Stata
-// Version: 0.2.0
+// Version: 1.0.0
 // -----------------------------------------------------------------------------
 // Author: Stephen Snudden, PhD
 // Wilfrid Laurier University
@@ -17,7 +17,7 @@
 // See help mfcollapse for complete syntax and option documentation.
 // -----------------------------------------------------------------------------
 
-clear all
+clear
 set more off
 
 // -----------------------------
@@ -44,9 +44,9 @@ replace x = . if inlist(time, ///
 
 list time x in 1/10
 
-mfcollapse x, date(time) frequency(monthly)
+mfcollapse x, date(time) frequency(monthly) periods(2)
 
-list
+list in 1/5
 return list
 
 
@@ -93,7 +93,7 @@ gen x = 100 + _n
 
 mfcollapse x, date(time) frequency(quarterly)
 
-list
+list in 1/5
 return list
 
 
@@ -114,7 +114,37 @@ gen x = 100 + _n
 mfcollapse x, ///
     date(time) frequency(monthly) lags(10)
 
-describe
 return list
+describe
 
+// 5. Daily oil and weekly gasoline on separate calendars.
+// Each quote is known on its recorded date here. Replace this date with the
+// release date when the information arrives later. Never fill intervening days.
+clear
+set seed 198411
+tempfile petrol
+set obs 1304
+generate long date = mdy(1,4,1999)+7*(_n-1)
+format date %td
+assert dow(date)==1
+generate double gas = rnormal()
+mfcollapse gas, date(date) frequency(monthly) periods(2)
+assert inlist(gas_nhf,4,5)
+save `petrol'
+clear
+set obs 9131
+generate long date = mdy(1,1,1999)+_n-1
+format date %td
+drop if inlist(dow(date),0,6)
+generate double oil = rnormal()
+mfcollapse oil, date(date) frequency(monthly) periods(2)
+merge 1:1 date using `petrol', assert(match) nogenerate
+tsset date
+assert _N==300
+list date oil_nhf gas_nhf oil_ld0 gas_ld0 in 1/5, noobs
+// There are four or five Monday quotes per month, one slot per observed quote.
+generate double y = .3*L.oil_ld0 + .2*L.gas_ld1 + rnormal()
+bumidas y, hf(oil_ld=1p/2p gas_ld=1p/2p) common
+assert e(N_models)==2
+matrix list e(hfterms)
 di _newline as result "mfcollapse examples completed."

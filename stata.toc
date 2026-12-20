@@ -1,4 +1,4 @@
 v 3
-d BUMIDAS for Stata
+d BUMIDAS for Stata 1.0.0
 d Stata commands for mixed-frequency data construction and forecasting
 p bumidas BUMIDAS estimation and model selection, UMIDAS, RMIDAS, and mfcollapse

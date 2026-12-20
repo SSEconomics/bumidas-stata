@@ -1,15 +1,20 @@
-*! version 0.2.0 1oct2026
+*! version 1.0.0 19dec2026
 program define mfcollapse, rclass
     version 11.0
 
     syntax varlist(min=1 numeric) [if] [in], ///
         DATE(varname numeric) FREQuency(string) ///
-        [AR(integer -1) LAGS(integer -1) ANCHor(varname numeric)]
+        [AR(numlist integer max=1 >=1) LAGS(numlist integer max=1 >=0) ///
+        PERiods(numlist integer max=1 >=1) ///
+        ANCHor(varname numeric)]
 
     // -----------------------------
     // Parse and validate options
     // -----------------------------
 
+    if "`ar'"=="" local ar -1
+    if "`lags'"=="" local lags -1
+    if "`periods'"=="" local periods -1
     local frequency = lower("`frequency'")
 
     if !inlist("`frequency'","weekly","monthly","quarterly") {
@@ -50,13 +55,17 @@ program define mfcollapse, rclass
         exit 198
     }
 
-    if `ar'!=-1 & `lags'!=-1 {
-        di as error "specify only one of ar() or lags()"
+    if (`ar'!=-1) + (`lags'!=-1) + (`periods'!=-1) > 1 {
+        di as error "choose only one of ar(), lags(), and periods()"
         exit 198
     }
 
     // Default is ar(1)
-    if `ar'==-1 & `lags'==-1 local ar 1
+    if `periods'!=-1 & `periods'<1 {
+        di as error "periods() must be positive"
+        exit 198
+    }
+    if `ar'==-1 & `lags'==-1 & `periods'==-1 local ar 1
 
     if `ar'!=-1 & `ar'<1 {
         di as error "ar() must be a positive integer"
@@ -96,16 +105,22 @@ program define mfcollapse, rclass
     preserve
 
     quietly keep if `touse'
+    quietly keep `date' `varlist'
 
     if _N==0 {
         di as error "no observations"
         exit 2000
     }
 
+    if "`source_frequency'"=="weekly" {
+        di as txt "Note: %tw assigns each observation to the first day of its Stata week."
+        di as txt "For dated quotes, use the original %td observation or release date."
+    }
+
     // date() must be observed and uniquely identify HF rows
-    quietly count if missing(`date')
+    quietly count if missing(`date') | `date'!=floor(`date')
     if r(N)>0 {
-        di as error "date() contains missing values in the estimation sample"
+        di as error "date() contains missing or noninteger values in the estimation sample"
         exit 459
     }
 
@@ -195,7 +210,7 @@ program define mfcollapse, rclass
     // Infer HF observations per LF period
     // -----------------------------
 
-    quietly bysort `lfperiod': gen int `nhf' = _N
+    quietly bysort `lfperiod': gen long `nhf' = _N
     quietly egen byte `periodtag' = tag(`lfperiod')
 
     quietly summarize `lfperiod', meanonly
@@ -215,7 +230,11 @@ program define mfcollapse, rclass
     local hfmean = r(mean)
     local hfn    = ceil(`hfmean')
 
-    if `lags'!=-1 {
+    if `periods'!=-1 {
+        local maxlag = round(`periods'*`hfmean')-1
+        local lagrule "periods(`periods')"
+    }
+    else if `lags'!=-1 {
         local maxlag = `lags'
         local lagrule "lags(`lags')"
     }
@@ -247,6 +266,7 @@ program define mfcollapse, rclass
             }
         }
 
+        confirm new variable `v'_nhf
         local newvar "`v'_ave"
         capture confirm new variable `newvar'
         if _rc {
@@ -268,7 +288,14 @@ program define mfcollapse, rclass
 
     foreach v of local varlist {
 
+        quietly gen long `v'_nhf = `nhf'
+        label variable `v'_nhf "Observed `v' values in this period"
+        local outvars "`outvars' `v'_nhf"
         quietly gen double `v'_ld0 = `v'
+        char `v'_ld0[mfcollapse_hfmean] "`hfmean'"
+        char `v'_ld0[mfcollapse_hfn] "`hfn'"
+        char `v'_ld0[mfcollapse_count] "`v'_nhf"
+        char `v'_ld0[mfcollapse_frequency] "`frequency'" 
         label variable `v'_ld0 "`v': latest available HF observation"
         local outvars "`outvars' `v'_ld0"
 
@@ -324,6 +351,8 @@ program define mfcollapse, rclass
     // Returned results
     // -----------------------------
 
+    if `periods'!=-1 return scalar periods = `periods'
+    return scalar terms     = `maxlag' + 1
     return scalar hfmean    = `hfmean'
     return scalar hfn       = `hfn'
     return scalar maxlag    = `maxlag'

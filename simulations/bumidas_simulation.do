@@ -2,7 +2,7 @@
 // bumidas_simulation.do
 // Simulation example for bumidas
 // BUMIDAS for Stata
-// Version: 0.2.0
+// Version: 1.0.0
 // -----------------------------------------------------------------------------
 // Author: Stephen Snudden, PhD
 // Wilfrid Laurier University
@@ -24,7 +24,7 @@ The following forecasts are compared:
   2. BUMIDAS with the known VAR order
   3. BUMIDAS-BIC
   4. Unrestricted MIDAS (UMIDAS)
-  5. Restricted MIDAS (RMIDAS) with a linear Almon polynomial
+  5. Restricted MIDAS (RMIDAS) with a quadratic Almon polynomial
   6. Low-frequency VAR
   7. End-of-period no-change
   8. Low-frequency no-change
@@ -47,8 +47,16 @@ Requirements:
 */
 // -----------------------------------------------------------------------------
 
-clear all
-capture log close _all
+// No argument runs VAR(1). Pass 3 for VAR(3). validate uses the parent log.
+version 15.0
+args order mode
+if "`order'"=="" local order 1
+if !inlist("`order'","1","3") | !inlist("`mode'","","validate") exit 198
+local standalone = ("`mode'"=="")
+clear
+if `standalone' {
+    capture log close midaslog
+}
 
 set linesize 255
 set more off
@@ -58,7 +66,7 @@ set seed 369
 // Simulation parameters
 // -----------------------------
 
-local varp=1            // HF VAR order: 1 or 3
+local varp `order'       // HF VAR order, 1 or 3
 local hfperiods=20      // HF observations per LF period
 local lfperiods=200    // number of LF periods
 local nburn=500         // HF burn-in observations
@@ -66,14 +74,14 @@ local cut=0.75          // fraction of LF sample used for estimation
 local var=1             // innovation variance
 
 // VAR(1) coefficients (used when varp=1)
-local rho11=0.9	
-local rho22=0.9			
-local rho12=0.1	
-local rho21=0.095	
+local rho11=0.9
+local rho22=0.9
+local rho12=0.1
+local rho21=0.095
 
 // Contemporaneous impact coefficients
-local eta1=0		
-local eta2=0		
+local eta1=0
+local eta2=0
 
 // -----------------------------
 // Log file
@@ -81,15 +89,15 @@ local eta2=0
 
 local logfile "MIDAS_VAR`varp'_T`lfperiods'_n`hfperiods'.log"
 
-log using "`logfile'", replace text name(midaslog)
+if `standalone' log using "`logfile'", replace text name(midaslog)
 
 // -----------------------------
-// Generate High-frequency Data 
+// Generate High-frequency Data
 // -----------------------------
 
 // Sample
-local numobs= `hfperiods'*`lfperiods'+`nburn'  
-set obs `numobs'  
+local numobs= `hfperiods'*`lfperiods'+`nburn'
+set obs `numobs'
 gen t=_n
 tsset t
 local sd=sqrt(`var')
@@ -128,8 +136,8 @@ else {
 	di as error "varp must equal 1 or 3"
 	exit 198
 }
-	
-	
+
+
 drop u e
 
 // Burn initial observations
@@ -160,7 +168,7 @@ local startraw=round(`cut'*`nperiods',1)
 local firstorigin=`startraw'*`hfperiods'
 local lastorigin=`ndaily'-`hfperiods'
 local origin=`firstorigin'
-	
+
 // Bottom-up forecast
 gen double f0=.
 gen double f_y=.
@@ -220,13 +228,13 @@ drop f_y f_x
 // Mixed-Freq Data
 // -----------------------------
 
-// End-of-period indictor
+// End-of-period indicator
 bysort mm (t): gen byte eop = _n==_N
 
 // Period average
 sort mm
-by mm: egen ax=mean(x)
-by mm: egen ay=mean(y)
+by mm: egen double ax=mean(x)
+by mm: egen double ay=mean(y)
 sort t
 tsset t
 
@@ -235,12 +243,14 @@ local nhf = `varp'*(`hfperiods'-1)
 local maxlag = `nhf'-1
 
 // Mixed-frequency lags
-foreach lg of numlist 0/`maxlag' {
-	qui gen ldy`lg'=L`lg'.y
-	qui gen ldx`lg'=L`lg'.x
+quietly gen double ldy0=y
+quietly gen double ldx0=x
+forvalues lg=1/`maxlag' {
+	qui gen double ldy`lg'=L`lg'.y
+	qui gen double ldx`lg'=L`lg'.x
 }
 
-// Convert LF to HF data 
+// Keep one row per low-frequency period
 keep if eop
 drop eop
 replace t=mm
@@ -248,37 +258,43 @@ tsset t
 local numobs = _N
 
 // Start and end dates of forecast sample
-local startraw = `cut'*`numobs' 
-local start0 = round(`startraw', 1) 	
-local fend= `numobs'		
+local startraw = `cut'*`numobs'
+local start0 = round(`startraw', 1)
+local fend= `numobs'
 
 // one step ahead
-local fstart= `start0'+1	
+local fstart= `start0'+1
 
 // -----------------------------
 // Mixed-Freq Forecasts
 // -----------------------------
 
 // ----------------
-// BUMIDAS 
-if `varp'==1 qui reg ax L.ldy0 L.ldx0 in 1/`start0', noconstant
-else if `varp'==3 qui reg ax L.ldx0 L.ldx1 L.ldx2 L.ldy0 L.ldy1 L.ldy2 in 1/`start0', noconstant
+// BUMIDAS
+qui bumidas ax in 1/`start0', hf(ldy=`varp' ldx=`varp') noconstant
 qui predict double f1 in `fstart'/`fend'
 
 // ----------------
 // BUMIDAS-BIC
-// Recursive grid search - include EoM of both hftarget series 
-qui bumidas ax in 1/`start0', hftarget(ldy ldx) hfmax(`nhf') search(recursive) ic(bic) horizon(1) noconstant 
+// Recursive grid search - include EoM of both series
+qui bumidas ax in 1/`start0', hf(ldy=1/`nhf' ldx=1/`nhf') search(recursive) ic(bic) horizon(1) noconstant
 qui predict double f2 in `fstart'/`fend'
 
 // ----------------
 // UMIDAS (OLS)
-if `varp'==1 qui reg ax L.ax L.ldy* in 1/`start0', noconstant
-else if `varp'==3 qui reg ax L.ax L2.ax L3.ax L.ldy* in 1/`start0', noconstant
-qui predict double f3 in `fstart'/`fend'	
+local own
+forvalues p=1/`varp' {
+    local own "`own' L`p'.ax"
+}
+local raw
+forvalues j=0/`maxlag' {
+    local raw "`raw' L.ldy`j'"
+}
+qui regress ax `own' `raw' in 1/`start0', noconstant
+qui predict double f3 in `fstart'/`fend'
 
 // ----------------
-// RMIDAS - Almon Linear (OLS)
+// RMIDAS - quadratic Almon (OLS)
 tempvar wy0 wy1 wy2
 qui gen double `wy0'=0
 qui gen double `wy1'=0
@@ -289,19 +305,14 @@ forvalues j=1/`nhf' {
 	qui replace `wy1'=`wy1'+`j'*L1.ldy`lag'
 	qui replace `wy2'=`wy2'+(`j'^2)*L1.ldy`lag'
 }
-if `varp'==1 {
-	qui reg ax L.ax `wy0' `wy1' `wy2' in 1/`start0', noconstant
-}
-else if `varp'==3 {
-	qui reg ax L.ax L2.ax L3.ax `wy0' `wy1' `wy2' in 1/`start0', noconstant
-}
-qui predict double f4 in `fstart'/`fend'		
+qui regress ax `own' `wy0' `wy1' `wy2' in 1/`start0', noconstant
+qui predict double f4 in `fstart'/`fend'
 
 // ----------------
 // Model 5 - UMIDAS command
 // Replicates hand-coded Model 3
 qui umidas ax in 1/`start0', ///
-	hfpredictors(ldy) ///
+	hf(ldy) ///
 	hfn(`hfperiods') ///
 	porder(`varp') ///
 	horizon(1) ///
@@ -312,7 +323,7 @@ qui predict double f5 in `fstart'/`fend'
 // Model 6 - RMIDAS command
 // Replicates hand-coded Model 4
 qui rmidas ax in 1/`start0', ///
-	hfpredictors(ldy) ///
+	hf(ldy) ///
 	hfn(`hfperiods') ///
 	porder(`varp') ///
 	method(almon) degree(2) ///
@@ -321,6 +332,10 @@ qui rmidas ax in 1/`start0', ///
 qui predict double f6 in `fstart'/`fend'
 
 // ----------------
+// Check hand-constructed regressions against the commands.
+assert abs(f3-f5)<1e-7 if inrange(_n,`fstart',`fend')
+assert abs(f4-f6)<1e-7 if inrange(_n,`fstart',`fend')
+
 // Model 7 - Aggregate VAR
 qui var ax ay in 1/`start0', noconstant lags(1/`varp')
 qui predict double f7 in `fstart'/`fend', equation(ax)
@@ -353,22 +368,29 @@ local f9name = "LF no-change"
 // Evaluate Forecasts
 // -----------------------------
 
-// Forecast errors and directional accuracy 
+// Forecast errors and directional accuracy
 forvalues j=0/`nmod' {
 	qui gen double error`j'=ax-f`j' in `fstart'/`fend'
 	qui gen sign`j'= ((ax-L.ax)*(f`j'-L.ax)>0) if !missing(ax,f`j',L.ax) in `fstart'/`fend'
 }
-	
+
 // MSFE, mean directional accuracy (MDA)
 forvalues j=0/`nmod' {
     qui gen double error_`j'_sq=error`j'^2
     qui sum error_`j'_sq
     scalar msfe`j'=r(mean)
+    assert r(N)==`fend'-`fstart'+1 & msfe`j'<.
     qui sum sign`j'
     scalar sr`j'=r(mean)
+    assert r(N)==`fend'-`fstart'+1 & inrange(sr`j',0,1)
 }
 
 // MSFE ratios relative to low-frequency no-change
+assert msfe`nmod'>0 & msfe`nmod'<.
+if !`standalone' {
+    assert `firstorigin'==3000 & `fstart'==151 & `fend'==200
+    di as result "VAR(`varp') passed. All 50 targets scored for every forecast."
+}
 forvalues j=0/`nmod' {
     scalar m`j'=msfe`j'/msfe`nmod'
 }
@@ -383,7 +405,7 @@ di _newline as text "Simulation: " ///
     as text " | VAR(" as result %1.0f `varp' as text ")"
 
 
-// Print MSFE Ratios and Mean Directional Accuracy 
+// Print MSFE Ratios and Mean Directional Accuracy
 forvalues j=0/`nmod' {
     di as text %-20s "`f`j'name'" ///
        " Rel. MSFE = " as result %5.3f m`j' ///
@@ -422,9 +444,8 @@ End-of-period no-change forecasts of temporal averages:
 // Close log
 // -----------------------------
 
-log close midaslog
+if `standalone' log close midaslog
 
 //---------------------------------------------------------------------------------------------------------
 // End of file
 //---------------------------------------------------------------------------------------------------------
-
