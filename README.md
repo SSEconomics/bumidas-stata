@@ -26,7 +26,7 @@ which bumidas
 | `umidas` | Estimate unrestricted MIDAS regressions with a separate coefficient for each included observation. |
 | `rmidas` | Estimate restricted MIDAS regressions using Almon, step, Legendre, exponential Almon or beta weights. |
 
-All three estimators support direct multistep forecasts, model selection, moving-average terms, and robust or Newey–West standard errors.
+All three estimators support direct multistep forecasts, moving-average terms and robust or Newey–West standard errors. See [model options](#model-options) and [postestimation](#postestimation).
 
 ## Why MIDAS?
 
@@ -67,6 +67,54 @@ rmidas gdp, hf(ip_ld=6 emp_ld=6) lf(gdp=1) method(almon) degree(2)
 ```stata
 bumidas gdp, hf(ip_ld=1/6 emp_ld=0/6) lf(gdp=0/2) ma(0/2)
 ```
+
+## Model options
+
+### U-MIDAS and restricted MIDAS
+
+For a six-month window, `umidas` estimates six coefficients per monthly indicator. With quadratic Almon weights, `rmidas` estimates three. `rmidas` uses one method for all indicators but fits their weights separately.
+
+| Estimator or `rmidas` option | Lag weights | Parameters per indicator |
+| --- | --- | --- |
+| `umidas` | Unrestricted | One per observation |
+| `method(almon)` | Almon polynomial | Degree + 1, default `degree(2)` |
+| `method(legendre)` | Legendre polynomial | Degree + 1, default `degree(3)` |
+| `method(step)` | Equal within each consecutive group | One per group, default `steps(3)` |
+| `method(expalmon)` | Normalized exponential Almon | One scale and two shape parameters |
+| `method(beta)` | Normalized beta | One scale and two shape parameters |
+
+Each lag window must contain at least as many observations as weight parameters. Almon and Legendre give equivalent fits at the same degree.
+
+### Lag lengths and estimation
+
+| Choice | Options |
+| --- | --- |
+| Monthly observations | Fix the count with `hf(ip_ld=6)` or search with `hf(ip_ld=1/6)`. A lower bound of zero allows exclusion. |
+| Whole quarters | `hf(ip_ld=1p/2p emp_ld=1p/2p)` tries one or two quarters per indicator. Add `common` for a shared window. |
+| Quarterly lags and controls | `lf(gdp=0/2)` tries zero to two GDP lags. `controls(varlist)` keeps regressors in every model. |
+| Lag selection | Exhaustive `search(full)` or forward `search(recursive)` with `ic(bic)`, `ic(aic)` or `ic(hqic)`. |
+| Moving-average order | `ma(1)` fixes the order. `ma(0/2)` searches after lag selection. `ma(0/2, joint)` searches both together. |
+| Horizon and inference | `horizon(2)` forecasts two quarters ahead. Use `vce(robust)` or `vce(hac nwest 3)` for robust or HAC inference. |
+
+**Order versus window.** In `umidas` and `rmidas`, `hf(ip_ld) hfn(3) porder(2)` gives 2 × (3 − 1) = 4 monthly terms and two GDP lags by default. `hf(ip_ld=2p)` gives six monthly terms and no GDP lags unless you add `lf()`.
+
+## Postestimation
+
+All three estimators support `predict` and the four `estat` commands below. Each `estat` command accepts the `graph` option.
+
+| Command | What it shows |
+| --- | --- |
+| `predict` | Forecasts, residuals, predictions excluding MA terms and contributions by predictor or MA component. |
+| `estat weights` | Individual or cumulative lag weights, pointwise confidence intervals and comparisons with stored models. |
+| `estat selection` | Selected lag lengths, ranked candidates, information criterion differences and the recursive search path. |
+| `estat diagnostics` | Convergence, weight identification and MA invertibility, with inverse root plots for positive MA orders. |
+| `estat accuracy` | MSFE, RMSFE, MAE and out-of-sample R². Plot forecasts against outcomes or cumulative gains over a benchmark. |
+
+For the GDP example, `estat weights, hf(ip_ld) graph` plots the coefficients on monthly industrial production growth.
+
+![Individual and cumulative beta weights by lag. The three most recent observations receive 73.1% of the weight.](examples/rmidas_weights.svg)
+
+*Simulated example.* The [RMIDAS beta model](tests/inference_test.do#L201) assigns **73.1%** of the weight to the three most recent observations. Both panels use the individual and cumulative shares from `estat weights, normalized`.
 
 ## Documentation and examples
 
