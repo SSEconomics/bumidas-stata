@@ -1,6 +1,8 @@
 # BUMIDAS for Stata
 
-**Version 1.0.0** · [Stephen Snudden](https://stephensnudden.com/) · Wilfrid Laurier University
+[![Zenodo DOI for all versions](https://zenodo.org/badge/DOI/10.5281/zenodo.25464626.svg)](https://doi.org/10.5281/zenodo.25464626)
+
+**[Version 1.0.0](https://github.com/SSEconomics/bumidas-stata/releases/tag/v1.0.0)** · [Stephen Snudden](https://stephensnudden.com/) · Wilfrid Laurier University
 
 Estimate mixed-frequency regressions and forecast monthly or quarterly outcomes using higher-frequency observations. Use the four commands below to prepare data, select lag lengths and evaluate forecasts.
 
@@ -8,12 +10,14 @@ Estimate mixed-frequency regressions and forecast monthly or quarterly outcomes 
 
 ## Installation
 
-Run these commands in Stata to install the package from GitHub and verify the installation.
+Install version 1.0.0 from GitHub and verify the installation in Stata.
 
 ```stata
-net install bumidas, from("https://raw.githubusercontent.com/SSEconomics/bumidas-stata/main") replace
+net install bumidas, from("https://raw.githubusercontent.com/SSEconomics/bumidas-stata/v1.0.0") replace
 which bumidas
 ```
+
+[Offline installation ZIP](https://github.com/SSEconomics/bumidas-stata/releases/download/v1.0.0/bumidas-install-v1.0.0.zip) · [Validation summary](https://github.com/SSEconomics/bumidas-stata/releases/download/v1.0.0/validation_summary.txt)
 
 **Upgrading?** If `ado describe bumidas` lists the old package, run `ado uninstall bumidas` before installing v1. Restart Stata after upgrading and see the [syntax changes](CHANGELOG.md#migration-from-020).
 
@@ -139,8 +143,10 @@ Tested in Stata 19.5. The ado-files declare version 11.0, but compatibility with
 
 If you use BUMIDAS, please cite both the software and the paper.
 
-- Snudden, Stephen (2026). [BUMIDAS for Stata](https://github.com/SSEconomics/bumidas-stata), version 1.0.0. [Citation file](CITATION.cff).
+- Snudden, Stephen (2026). *BUMIDAS for Stata* (Version 1.0.0) [Computer software]. Zenodo. <https://doi.org/10.5281/zenodo.25464627>
 - Lee, Quinlan and Stephen Snudden (2025). [Bottom-Up Mixed-Frequency Data Sampling (BUMIDAS)](https://doi.org/10.2139/ssrn.5312038).
+
+[All versions](https://doi.org/10.5281/zenodo.25464626) · [Citation file](CITATION.cff)
 
 For aggregate moving-average specifications, see Foroni, Marcellino and Stevanovic (2019), [Mixed-frequency models with moving-average components](https://doi.org/10.1002/jae.2701).
 

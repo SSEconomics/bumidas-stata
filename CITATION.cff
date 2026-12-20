@@ -4,6 +4,8 @@ message: "If you use this software, please cite both the software and the associ
 title: "BUMIDAS for Stata"
 type: software
 version: 1.0.0
+doi: "10.5281/zenodo.25464627"
+commit: "b2b0a11dd9419ef31043abb0b53594037f448f0b"
 date-released: "2026-12-20"
 
 authors:
